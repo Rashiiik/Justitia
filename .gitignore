@@ -27,3 +27,4 @@ Thumbs.db
 
 # Raw datasets and generated RAG chunk artifacts
 data/
+Case Data/
