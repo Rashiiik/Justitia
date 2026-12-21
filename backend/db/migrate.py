@@ -93,6 +93,17 @@ def _grant_app_permissions(conn, app_user: str) -> None:
                 "GRANT USAGE, SELECT ON SEQUENCES TO {role}"
             ).format(role=role_ident)
         )
+        cur.execute(
+            sql.SQL("GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO {role}").format(
+                role=role_ident
+            )
+        )
+        cur.execute(
+            sql.SQL(
+                "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+                "GRANT EXECUTE ON FUNCTIONS TO {role}"
+            ).format(role=role_ident)
+        )
 
 
 def _get_applied(conn) -> dict[str, str]:
