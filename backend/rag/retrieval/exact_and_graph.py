@@ -1,6 +1,6 @@
 """Deterministic exact statute/citation lookup, relational graph expansion, and FTS.
 
-All functions run inside `db_session(case_id=case_id)` so PostgreSQL Row-Level Security
+All functions run inside `db_session(case_id=case_id, user_id=user_id)` so PostgreSQL Row-Level Security
 (NFR-02) is enforced on every query.
 """
 
@@ -40,6 +40,7 @@ def lookup_provision(
     jurisdiction: str = "BD",
     as_of_date: date | str | None = None,
     case_id: str | None = None,
+    user_id: str | None = None,
 ) -> dict[str, Any]:
     """Resolve a statutory provision, applicable version, structural chunks, and concordance."""
     raw = (section_key or "").strip()
@@ -57,7 +58,7 @@ def lookup_provision(
     target_date = _coerce_as_of_date(as_of_date)
     jur = jurisdiction.upper() if jurisdiction else None
 
-    with db_session(case_id=case_id) as conn:
+    with db_session(case_id=case_id, user_id=user_id) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             provision: dict[str, Any] | None = None
 
@@ -251,6 +252,7 @@ def lookup_citation(
     query_str: str,
     limit: int = 10,
     case_id: str | None = None,
+    user_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Exact + pg_trgm lookup on citation, neutral_citation, case_number, case_title."""
     q = (query_str or "").strip()
@@ -261,7 +263,7 @@ def lookup_citation(
     results: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
 
-    with db_session(case_id=case_id) as conn:
+    with db_session(case_id=case_id, user_id=user_id) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             # Tier 1: exact case-insensitive match
             cur.execute(
@@ -315,6 +317,7 @@ def expand_statute_to_judgments(
     limit: int = 20,
     max_per_doc: int = 1,
     case_id: str | None = None,
+    user_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Expand statutory section keys to citing judgments via passage_statute_refs."""
     keys = [canonical_section_keys] if isinstance(canonical_section_keys, str) else list(canonical_section_keys)
@@ -376,7 +379,7 @@ def expand_statute_to_judgments(
         LIMIT %s
     """
 
-    with db_session(case_id=case_id) as conn:
+    with db_session(case_id=case_id, user_id=user_id) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(sql_query, params)
             return cur.fetchall()
@@ -385,6 +388,7 @@ def expand_statute_to_judgments(
 def expand_judgment_citations(
     doc_id: str,
     case_id: str | None = None,
+    user_id: str | None = None,
 ) -> dict[str, Any]:
     """Return cited cases (with resolved_doc_id when in DB) and linked statutory provisions."""
     target_doc = (doc_id or "").strip()
@@ -396,7 +400,7 @@ def expand_judgment_citations(
             "linked_provisions": [],
         }
 
-    with db_session(case_id=case_id) as conn:
+    with db_session(case_id=case_id, user_id=user_id) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 "SELECT * FROM legal_documents WHERE doc_id = %s LIMIT 1",
@@ -489,6 +493,7 @@ def lexical_search(
     filters: dict[str, Any] | None = None,
     limit: int = 30,
     case_id: str | None = None,
+    user_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Full-text search via RLS-safe SECURITY DEFINER GIN-indexed function."""
     q = (query or "").strip()
@@ -517,7 +522,7 @@ def lexical_search(
     )
     chunk_role = str(flt["chunk_role"]) if flt.get("chunk_role") else None
 
-    with db_session(case_id=case_id) as conn:
+    with db_session(case_id=case_id, user_id=user_id) as conn:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """

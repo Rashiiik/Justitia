@@ -18,6 +18,8 @@ from backend.rag.retrieval.hybrid import (
 )
 from backend.rag.retrieval.query_parser import expand_concordance_keys, parse_query
 
+from tests.case_fixtures import create_cases_with_member, member_id, remove_cases_with_member
+
 
 class TestQueryParser(unittest.TestCase):
     def test_english_section_and_act_patterns(self) -> None:
@@ -120,6 +122,7 @@ class TestHybridRetrieval(unittest.TestCase):
         p_a = f"{prefix}p_a"
         p_b = f"{prefix}p_b"
         sentinel = "justitia_hybrid_rls_sentinel_q9x"
+        create_cases_with_member("case_A", "case_B")
         vec_a = self.embedder.encode_query(sentinel)
         vec_b = vec_a.copy()
 
@@ -179,7 +182,7 @@ class TestHybridRetrieval(unittest.TestCase):
 
             # case_A must see p_a and NEVER p_b (including contrary authorities)
             res_a = self.retriever.search(
-                sentinel, case_id="case_A", top_k=15, include_contrary=True
+                sentinel, case_id="case_A", user_id=member_id("case_A"), top_k=15, include_contrary=True
             )
             ids_a = {r["passage_id"] for r in res_a["results"]}
             contrary_a = {r["passage_id"] for r in res_a["contrary_authorities"]}
@@ -189,7 +192,7 @@ class TestHybridRetrieval(unittest.TestCase):
 
             # case_B must see p_b and NEVER p_a
             res_b = self.retriever.search(
-                sentinel, case_id="case_B", top_k=15, include_contrary=True
+                sentinel, case_id="case_B", user_id=member_id("case_B"), top_k=15, include_contrary=True
             )
             ids_b = {r["passage_id"] for r in res_b["results"]}
             contrary_b = {r["passage_id"] for r in res_b["contrary_authorities"]}
@@ -213,6 +216,7 @@ class TestHybridRetrieval(unittest.TestCase):
                     with conn.cursor() as cur:
                         cur.execute("DELETE FROM passages WHERE passage_id LIKE %s", (f"{prefix}%",))
                         cur.execute("DELETE FROM legal_documents WHERE doc_id LIKE %s", (f"{prefix}%",))
+            remove_cases_with_member("case_A", "case_B")
 
     def test_s300_automatic_exception_attachment(self) -> None:
         for query, require_main in (
