@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 from backend.db.connection import admin_connection, close_pool, db_session
+from tests.case_fixtures import create_cases_with_member, member_id, remove_cases_with_member
 from backend.rag.retrieval.exact_and_graph import (
     expand_judgment_citations,
     expand_statute_to_judgments,
@@ -178,6 +179,7 @@ class TestIngestAndGraph(unittest.TestCase):
         p_a = f"{prefix}p_a"
         p_b = f"{prefix}p_b"
         sentinel = "justitia_rls_sentinel_token_xyz"
+        create_cases_with_member("case_A", "case_B")
         try:
             with admin_connection(autocommit=False) as conn:
                 with conn.transaction():
@@ -224,19 +226,24 @@ class TestIngestAndGraph(unittest.TestCase):
                             )
 
             # Lexical search via SECURITY DEFINER function must enforce case isolation
-            hits_a = lexical_search(sentinel, case_id="case_A", limit=10)
+            hits_a = lexical_search(sentinel, case_id="case_A", user_id=member_id("case_A"), limit=10)
             self.assertEqual({h["passage_id"] for h in hits_a}, {p_a})
+
+            hits_outsider = lexical_search(
+                sentinel, case_id="case_A", user_id=member_id("case_B"), limit=10
+            )
+            self.assertEqual(hits_outsider, [])
 
             hits_none = lexical_search(sentinel, case_id=None, limit=10)
             self.assertEqual(hits_none, [])
 
             # Trigram citation search via SECURITY DEFINER function must enforce case isolation
-            cit_a_looking_for_b = lookup_citation("Justitia RLS Sentinel Case B", case_id="case_A")
+            cit_a_looking_for_b = lookup_citation("Justitia RLS Sentinel Case B", case_id="case_A", user_id=member_id("case_A"))
             self.assertEqual(
                 [h for h in cit_a_looking_for_b if h["doc_id"] == doc_b],
                 [],
             )
-            cit_b_looking_for_b = lookup_citation("Justitia RLS Sentinel Case B", case_id="case_B")
+            cit_b_looking_for_b = lookup_citation("Justitia RLS Sentinel Case B", case_id="case_B", user_id=member_id("case_B"))
             self.assertIn(doc_b, {h["doc_id"] for h in cit_b_looking_for_b})
         finally:
             with admin_connection(autocommit=False) as conn:
@@ -244,6 +251,7 @@ class TestIngestAndGraph(unittest.TestCase):
                     with conn.cursor() as cur:
                         cur.execute("DELETE FROM passages WHERE passage_id LIKE %s", (f"{prefix}%",))
                         cur.execute("DELETE FROM legal_documents WHERE doc_id LIKE %s", (f"{prefix}%",))
+            remove_cases_with_member("case_A", "case_B")
 
 
 if __name__ == "__main__":

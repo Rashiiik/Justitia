@@ -61,20 +61,23 @@ atexit.register(close_pool)
 
 
 @contextmanager
-def db_session(case_id: str | None = None) -> Iterator[psycopg.Connection]:
-    """Yield a pooled app-role connection inside a transaction scoped to `case_id`.
+def db_session(
+    case_id: str | None = None, user_id: str | None = None
+) -> Iterator[psycopg.Connection]:
+    """Yield a pooled app-role connection inside a transaction scoped to `user_id` and `case_id`.
 
-    Uses parameterized `set_config('app.current_case_id', ..., true)` so the setting
-    is strictly transaction-local (equivalent to `SET LOCAL`) and resets automatically
-    when the transaction ends, preventing cross-request leakage on pooled connections.
+    `user_id` is the signed-in user. Without it, row-level security hides every case row,
+    whatever `case_id` says. Both settings are strictly transaction-local (equivalent to
+    `SET LOCAL`) and reset automatically when the transaction ends, preventing
+    cross-request leakage on pooled connections.
     """
     pool = get_pool()
     with pool.connection() as conn:
         with conn.transaction():
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT set_config('app.current_case_id', %s, true)",
-                    (case_id or "",),
+                    "SELECT set_config('app.current_case_id', %s, true), set_config('app.user_id', %s, true)",
+                    (case_id or "", user_id or ""),
                 )
             yield conn
 

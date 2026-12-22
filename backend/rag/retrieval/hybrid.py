@@ -1,6 +1,6 @@
 """Hybrid Legal Retrieval Engine (FR-43, FR-44, FR-64, NFR-02, NFR-17).
 
-Executes four RLS-safe retrieval channels inside a SINGLE `db_session(case_id)`
+Executes four RLS-safe retrieval channels inside a SINGLE `db_session(case_id, user_id)`
 transaction:
   1. Dense vector search (halfvec cosine HNSW, `hnsw.ef_search = 64`) — top 40
   2. Lexical FTS (`tsvector` 'simple' GIN) — top 40
@@ -1385,6 +1385,7 @@ class HybridRetriever:
         mode: str = "hybrid",
         query_embedding: np.ndarray | None = None,
         contrary_k: int = 5,
+        user_id: str | None = None,
     ) -> dict[str, Any]:
         """Run RLS-isolated hybrid legal retrieval inside one DB transaction."""
         if mode not in ("hybrid", "dense", "lexical"):
@@ -1416,7 +1417,7 @@ class HybridRetriever:
         contrary_meta: dict[str, Any] | None = None
 
         # 2. Single RLS-scoped session for all channels + post-processing (NFR-02 + NFR-17)
-        with db_session(case_id=case_id) as conn:
+        with db_session(case_id=case_id, user_id=user_id) as conn:
             t_parse = time.perf_counter()
             parsed = parse_query(
                 query,

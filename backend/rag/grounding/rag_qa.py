@@ -456,6 +456,7 @@ class GroundedQARunner:
         query: str,
         *,
         case_id: str | None = None,
+        user_id: str | None = None,
         filters: dict[str, Any] | None = None,
         top_k: int = 10,
         include_contrary: bool = False,
@@ -474,6 +475,7 @@ class GroundedQARunner:
             search_res = self._get_retriever().search(
                 query,
                 case_id=case_id,
+                user_id=user_id,
                 filters=filters_copy or None,
                 top_k=top_k,
                 include_contrary=include_contrary,
@@ -675,6 +677,7 @@ def run_grounded_qa(
     query: str,
     *,
     case_id: str | None = None,
+    user_id: str | None = None,
     filters: dict[str, Any] | None = None,
     top_k: int = 10,
     include_contrary: bool = False,
@@ -692,6 +695,7 @@ def run_grounded_qa(
     return runner.answer(
         query,
         case_id=case_id,
+        user_id=user_id,
         filters=filters,
         top_k=top_k,
         include_contrary=include_contrary,

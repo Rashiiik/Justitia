@@ -106,6 +106,24 @@ def _grant_app_permissions(conn, app_user: str) -> None:
         )
 
 
+def _enforce_access_rules(conn, app_user: str) -> None:
+    """Re-apply what the blanket grant above, or a migration merged later, would undo."""
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT to_regclass('public.audit_log') IS NOT NULL, "
+            "to_regprocedure('enforce_search_membership()') IS NOT NULL"
+        )
+        has_audit_log, has_membership_check = cur.fetchone()
+        if has_audit_log:  # append-only for the application (NFR-05)
+            cur.execute(
+                sql.SQL("REVOKE UPDATE, DELETE ON audit_log FROM {role}").format(
+                    role=sql.Identifier(app_user)
+                )
+            )
+        if has_membership_check:  # search stays limited to members (NFR-02)
+            cur.execute("SELECT enforce_search_membership()")
+
+
 def _get_applied(conn) -> dict[str, str]:
     with conn.cursor() as cur:
         cur.execute("SELECT filename, sha256 FROM schema_migrations")
@@ -183,6 +201,7 @@ def run_migrations(
     with admin_connection(autocommit=False) as conn:
         with conn.transaction():
             _grant_app_permissions(conn, app_user)
+            _enforce_access_rules(conn, app_user)
 
     print(
         f"[migrate] done — applied={len(applied_list)}, "

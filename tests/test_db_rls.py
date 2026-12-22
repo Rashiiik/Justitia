@@ -10,6 +10,7 @@ from pgvector import HalfVector
 from pgvector.psycopg import register_vector
 
 from backend.db.connection import admin_connection, close_pool, db_session
+from tests.case_fixtures import create_cases_with_member, member_id, remove_cases_with_member
 
 TEST_PREFIX = "test_rls:"
 
@@ -97,9 +98,11 @@ _INSERT_PASSAGE_SQL = """
 class TestDatabaseRLS(unittest.TestCase):
     def setUp(self) -> None:
         self._cleanup()
+        create_cases_with_member("case_A", "case_B")
 
     def tearDown(self) -> None:
         self._cleanup()
+        remove_cases_with_member("case_A", "case_B")
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -167,7 +170,7 @@ class TestDatabaseRLS(unittest.TestCase):
         like_pat = f"{TEST_PREFIX}%"
 
         # case_A session sees shared_base + case_A only (0 rows from case_B)
-        with db_session(case_id="case_A") as conn:
+        with db_session(case_id="case_A", user_id=member_id("case_A")) as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     "SELECT passage_id FROM passages WHERE passage_id LIKE %s ORDER BY passage_id",
@@ -183,7 +186,7 @@ class TestDatabaseRLS(unittest.TestCase):
         self.assertEqual(d_ids, {shared_doc, case_a_doc})
 
         # case_B session sees shared_base + case_B only (0 rows from case_A)
-        with db_session(case_id="case_B") as conn:
+        with db_session(case_id="case_B", user_id=member_id("case_B")) as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     "SELECT passage_id FROM passages WHERE passage_id LIKE %s ORDER BY passage_id",
@@ -214,9 +217,18 @@ class TestDatabaseRLS(unittest.TestCase):
         self.assertEqual(p_ids, {shared_p})
         self.assertEqual(d_ids, {shared_doc})
 
+        # Naming a case is not enough: a non-member, or no user at all, sees shared rows only
+        for user_id in (member_id("case_B"), None):
+            with db_session(case_id="case_A", user_id=user_id) as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT passage_id FROM passages WHERE passage_id LIKE %s", (like_pat,)
+                    )
+                    self.assertEqual({r[0] for r in cur.fetchall()}, {shared_p})
+
     def test_rls_blocks_cross_case_insert(self) -> None:
         with self.assertRaises(psycopg.errors.InsufficientPrivilege):
-            with db_session(case_id="case_A") as conn:
+            with db_session(case_id="case_A", user_id=member_id("case_A")) as conn:
                 with conn.cursor() as cur:
                     cur.execute(
                         _INSERT_PASSAGE_SQL,

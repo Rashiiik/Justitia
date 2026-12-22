@@ -18,6 +18,10 @@ backend/model_test/results/
 # Node
 node_modules/
 frontend/dist/
+frontend/.next/
+frontend/next-env.d.ts
+frontend/*.tsbuildinfo
+frontend/test-results/
 
 # OS / editors
 .DS_Store
