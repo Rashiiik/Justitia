@@ -8,6 +8,13 @@ from backend.cases.claim_comparator import (
     GraphClaimInput,
     compare_claims,
 )
+from backend.cases.corrections import (
+    AdvocateCorrectionCreate,
+    AdvocateCorrectionRecord,
+    AdvocateCorrectionRepository,
+    CorrectionAction,
+    apply_corrections_overlay,
+)
 from backend.cases.errors import (
     CaseClosedError,
     CaseConfirmationError,
@@ -41,6 +48,7 @@ from backend.cases.extractor import (
     render_extraction_prompt,
     verify_passage_extraction,
 )
+from backend.cases.gap_detector import GapDetectionResult, GapDetector
 from backend.cases.graph_builder import (
     CaseGraphBuilder,
     CaseGraphSummary,
@@ -60,6 +68,7 @@ from backend.cases.ocr import (
     detect_handwriting_heuristic,
     parse_spotting_output,
 )
+from backend.cases.procedural_flags import ProceduralFlagDetector, ProceduralFlagResult
 from backend.cases.repository import CaseRepository
 from backend.cases.resolver import (
     ResolvedEvent,
@@ -83,6 +92,7 @@ from backend.cases.schemas import (
     PageLanguage,
     PageSourceMode,
 )
+from backend.cases.summary import CaseAnalyzer, build_case_summary
 from backend.cases.validation import (
     ALLOWED_MIME_TYPES,
     DEFAULT_MAX_UPLOAD_BYTES,
@@ -93,7 +103,11 @@ from backend.cases.worker import BackgroundIngestionQueue, CaseDocumentProcessor
 
 __all__ = [
     "ALLOWED_MIME_TYPES",
+    "AdvocateCorrectionCreate",
+    "AdvocateCorrectionRecord",
+    "AdvocateCorrectionRepository",
     "BackgroundIngestionQueue",
+    "CaseAnalyzer",
     "CaseClosedError",
     "CaseConfirmationError",
     "CaseCreate",
@@ -117,6 +131,7 @@ __all__ = [
     "ClaimPolarity",
     "ClaimRelation",
     "ClaimStatus",
+    "CorrectionAction",
     "DEFAULT_MAX_UPLOAD_BYTES",
     "DatePrecision",
     "DocumentNotFoundError",
@@ -127,6 +142,8 @@ __all__ = [
     "ExtractionContextSnapshot",
     "ExtractionRunSummary",
     "ExtractionTelemetryRecord",
+    "GapDetectionResult",
+    "GapDetector",
     "GraphClaimInput",
     "OCRBackend",
     "OCRPageResult",
@@ -135,6 +152,8 @@ __all__ = [
     "PageLanguage",
     "PageSourceMode",
     "PreExtractedPage",
+    "ProceduralFlagDetector",
+    "ProceduralFlagResult",
     "RawPassageExtraction",
     "RejectedExtractionItem",
     "ResolvedEvent",
@@ -145,6 +164,8 @@ __all__ = [
     "VerifiedLegalRefMention",
     "VerifiedPassageExtraction",
     "VerifiedPersonMention",
+    "apply_corrections_overlay",
+    "build_case_summary",
     "chunk_case_pages",
     "compare_claims",
     "detect_handwriting_heuristic",
