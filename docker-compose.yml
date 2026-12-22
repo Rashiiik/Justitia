@@ -19,7 +19,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-justitia_dev_admin}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - justitia_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -28,5 +28,77 @@ services:
       timeout: 5s
       retries: 10
 
+  # Creates and updates the tables, then exits. The only service with the admin login.
+  migrate:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    command: ["python", "-m", "backend.db.migrate"]
+    environment:
+      DATABASE_ADMIN_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-justitia_dev_admin}@postgres:5432/${POSTGRES_DB:-justitia}
+      JUSTITIA_APP_USER: ${JUSTITIA_APP_USER:-justitia_app}
+      JUSTITIA_APP_PASSWORD: ${JUSTITIA_APP_PASSWORD:-justitia_app_dev}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://${JUSTITIA_APP_USER:-justitia_app}:${JUSTITIA_APP_PASSWORD:-justitia_app_dev}@postgres:5432/${POSTGRES_DB:-justitia}
+      JUSTITIA_MASTER_KEY: ${JUSTITIA_MASTER_KEY:-}
+      APP_BASE_URL: ${APP_BASE_URL:-https://localhost}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_SECURITY: ${SMTP_SECURITY:-none}
+      MAIL_FROM: ${MAIL_FROM:-Justitia <justitia@localhost>}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+
+  # The only way in from the network: HTTPS, /api to FastAPI and everything else to Next.js.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - justitia_caddy:/data
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_started }
+
+  # Case file storage. Nothing writes to it until case intake gets its Garage backend.
+  garage:
+    image: dxflrs/garage:v2.1.0
+    restart: unless-stopped
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:-}
+    volumes:
+      - ./deploy/garage.toml:/etc/garage.toml:ro
+      - justitia_garage:/var/lib/garage
+
+  # Development only: catches every email at http://localhost:8025 instead of sending it.
+  mailpit:
+    image: axllent/mailpit
+    profiles: [dev]
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+
 volumes:
   justitia_pgdata:
+  justitia_caddy:
+  justitia_garage:
