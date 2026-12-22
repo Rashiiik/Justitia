@@ -24,3 +24,7 @@ frontend/dist/
 Thumbs.db
 .vscode/
 .idea/
+
+# Raw datasets and generated RAG chunk artifacts
+data/
+Case Data/
