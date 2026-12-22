@@ -182,6 +182,8 @@ def _append_passage_filter_sql(
     skip_source_type: bool = False,
     force_authoritative: bool = False,
 ) -> None:
+    # Unconditionally exclude privileged local-only case documents (FR-29).
+    clauses.append(f"{alias}.is_local_only = FALSE")
     if force_authoritative or nflt["authoritative_only"]:
         clauses.append(f"{alias}.is_authoritative_court_text = TRUE")
     if nflt["jurisdiction"]:
