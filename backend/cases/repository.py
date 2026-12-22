@@ -555,6 +555,18 @@ class CaseRepository:
                     """,
                     (flag, case_id, doc_id),
                 )
+                if flag:
+                    cur.execute(
+                        "SELECT to_regclass('public.case_passage_extractions') AS tbl"
+                    )
+                    if cur.fetchone()["tbl"] is not None:
+                        cur.execute(
+                            """
+                            DELETE FROM case_passage_extractions
+                            WHERE case_id = %s AND doc_id = %s
+                            """,
+                            (case_id, doc_id),
+                        )
         _log_event("case_document_local_only_set", case_id=case_id, doc_id=doc_id, local_only=flag)
         return CaseDocumentRecord.model_validate(row)
 
