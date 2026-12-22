@@ -1,6 +1,13 @@
 """Case workspace domain models, intake, OCR, chunking, extraction, and RLS repository."""
 
 from backend.cases.chunker import chunk_case_pages, index_case_document
+from backend.cases.claim_comparator import (
+    ClaimComparisonResult,
+    ClaimRelation,
+    ClaimStatus,
+    GraphClaimInput,
+    compare_claims,
+)
 from backend.cases.errors import (
     CaseClosedError,
     CaseConfirmationError,
@@ -34,6 +41,11 @@ from backend.cases.extractor import (
     render_extraction_prompt,
     verify_passage_extraction,
 )
+from backend.cases.graph_builder import (
+    CaseGraphBuilder,
+    CaseGraphSummary,
+    get_case_graph,
+)
 from backend.cases.intake import (
     PreExtractedPage,
     extract_document_pages,
@@ -49,6 +61,13 @@ from backend.cases.ocr import (
     parse_spotting_output,
 )
 from backend.cases.repository import CaseRepository
+from backend.cases.resolver import (
+    ResolvedEvent,
+    ResolvedPerson,
+    lookup_person_id,
+    resolve_events,
+    resolve_persons,
+)
 from backend.cases.schemas import (
     CaseCreate,
     CaseDocumentPageRecord,
@@ -82,6 +101,8 @@ __all__ = [
     "CaseDocumentProcessor",
     "CaseDocumentRecord",
     "CaseExtractor",
+    "CaseGraphBuilder",
+    "CaseGraphSummary",
     "CaseMemberRecord",
     "CaseMemberRole",
     "CaseNotFoundError",
@@ -92,7 +113,10 @@ __all__ = [
     "CaseUpdate",
     "CaseWorkspaceError",
     "ClaimBasis",
+    "ClaimComparisonResult",
     "ClaimPolarity",
+    "ClaimRelation",
+    "ClaimStatus",
     "DEFAULT_MAX_UPLOAD_BYTES",
     "DatePrecision",
     "DocumentNotFoundError",
@@ -103,6 +127,7 @@ __all__ = [
     "ExtractionContextSnapshot",
     "ExtractionRunSummary",
     "ExtractionTelemetryRecord",
+    "GraphClaimInput",
     "OCRBackend",
     "OCRPageResult",
     "OCRWordBox",
@@ -112,6 +137,8 @@ __all__ = [
     "PreExtractedPage",
     "RawPassageExtraction",
     "RejectedExtractionItem",
+    "ResolvedEvent",
+    "ResolvedPerson",
     "VerifiedClaimMention",
     "VerifiedEventMention",
     "VerifiedEvidenceMention",
@@ -119,15 +146,20 @@ __all__ = [
     "VerifiedPassageExtraction",
     "VerifiedPersonMention",
     "chunk_case_pages",
+    "compare_claims",
     "detect_handwriting_heuristic",
     "extract_document_pages",
+    "get_case_graph",
     "get_max_upload_bytes",
     "index_case_document",
     "list_case_extractions",
     "list_document_pages",
     "list_extraction_snapshots",
+    "lookup_person_id",
     "parse_spotting_output",
     "render_extraction_prompt",
+    "resolve_events",
+    "resolve_persons",
     "sanitize_event_date",
     "save_page_correction",
     "validate_upload_file",
