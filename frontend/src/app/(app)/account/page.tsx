@@ -23,25 +23,29 @@ export default function AccountPage() {
         <div><dt>Name</dt><dd>{me.name}</dd></div>
         <div><dt>Email</dt><dd>{me.email}</dd></div>
         <div><dt>Role</dt><dd>{ROLE[me.role]}</dd></div>
-        <div><dt>Two-factor sign-in</dt><dd>On</dd></div>
+        <div><dt>Two-factor sign-in</dt><dd>{me.auth_bypass ? "Disabled for review" : "On"}</dd></div>
       </dl>
-      <section className="narrow">
-        <h2>Change password</h2>
-        <p>This signs you out on every other device.</p>
-        <form ref={form} onSubmit={submit} noValidate>
-          <Alert>{formError}</Alert>
-          <Alert kind="ok">{saved && "Your password is changed."}</Alert>
-          <Field label="Current password" name="current_password" type="password" autoComplete="current-password" required error={fieldError("current_password")} />
-          <Field label="New password" name="new_password" type="password" autoComplete="new-password" hint="At least 12 characters." required error={fieldError("new_password")} />
-          <CodeField error={fieldError("code")} />
-          <button disabled={busy}>Change password</button>
-        </form>
-      </section>
-      <section className="narrow">
-        <h2>Sign out everywhere</h2>
-        <p>Use this if you left Justitia open somewhere or lost a device.</p>
-        <ConfirmButton question="Sign out of all devices, including this one?" onConfirm={() => signOut(true)}>Sign out of all devices</ConfirmButton>
-      </section>
+      {!me.auth_bypass && (
+        <>
+          <section className="narrow">
+            <h2>Change password</h2>
+            <p>This signs you out on every other device.</p>
+            <form ref={form} onSubmit={submit} noValidate>
+              <Alert>{formError}</Alert>
+              <Alert kind="ok">{saved && "Your password is changed."}</Alert>
+              <Field label="Current password" name="current_password" type="password" autoComplete="current-password" required error={fieldError("current_password")} />
+              <Field label="New password" name="new_password" type="password" autoComplete="new-password" hint="At least 12 characters." required error={fieldError("new_password")} />
+              <CodeField error={fieldError("code")} />
+              <button disabled={busy}>Change password</button>
+            </form>
+          </section>
+          <section className="narrow">
+            <h2>Sign out everywhere</h2>
+            <p>Use this if you left Justitia open somewhere or lost a device.</p>
+            <ConfirmButton question="Sign out of all devices, including this one?" onConfirm={() => signOut(true)}>Sign out of all devices</ConfirmButton>
+          </section>
+        </>
+      )}
     </>
   );
 }

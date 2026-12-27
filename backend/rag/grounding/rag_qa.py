@@ -97,6 +97,7 @@ class LLMConfig(BaseModel):
     temperature: float = 0.0
     max_tokens: int = 2048
     zero_data_retention: bool = True
+    reasoning_effort: str | None = None
 
     @property
     def is_openrouter(self) -> bool:
@@ -116,6 +117,7 @@ class LLMConfig(BaseModel):
         api_key = os.getenv("LLM_API_KEY", "").strip()
         is_or = "openrouter.ai" in base_url.lower()
         zdr = _parse_bool_env(os.getenv("LLM_ZDR"), default=is_or)
+        reasoning_effort = (os.getenv("LLM_REASONING_EFFORT") or "").strip().lower() or None
         return cls(
             base_url=base_url,
             model=model,
@@ -125,6 +127,7 @@ class LLMConfig(BaseModel):
             temperature=float(os.getenv("LLM_TEMPERATURE", "0.0")),
             max_tokens=int(os.getenv("LLM_MAX_TOKENS", "2048")),
             zero_data_retention=zdr,
+            reasoning_effort=reasoning_effort,
         )
 
 
@@ -180,6 +183,8 @@ class OpenAICompatibleLLMClient:
                     "zdr": True,
                     "data_collection": "deny",
                 }
+            if self.config.reasoning_effort:
+                payload["reasoning"] = {"effort": self.config.reasoning_effort}
         return payload
 
     def _build_headers(self) -> dict[str, str]:
@@ -238,7 +243,35 @@ class OpenAICompatibleLLMClient:
                         f"LLM endpoint returned HTTP {resp.status_code} after {attempt} attempt(s)"
                     )
 
+                if resp.status_code == 402 and (
+                    "in_flight" in resp.text.lower() or "in-flight" in resp.text.lower()
+                ):
+                    last_error = RuntimeError("HTTP 402 (in_flight_budget_exhausted)")
+                    attempt += 1
+                    if attempt < max_attempts:
+                        retries += 1
+                        if self._transport is None:
+                            try:
+                                retry_after_s = float(resp.headers.get("Retry-After", "30"))
+                            except ValueError:
+                                retry_after_s = 30.0
+                            time.sleep(min(max(retry_after_s, 10.0), 35.0))
+                        continue
+                    raise RuntimeError(
+                        f"LLM endpoint returned HTTP {resp.status_code} after {attempt} attempt(s)"
+                    )
+
                 if resp.status_code >= 400:
+                    if resp.status_code == 402:
+                        msg = ""
+                        try:
+                            err_obj = resp.json().get("error") or {}
+                            if isinstance(err_obj, Mapping):
+                                msg = str(err_obj.get("message") or "")[:200]
+                        except Exception:
+                            msg = ""
+                        detail = f": {msg}" if msg else ""
+                        raise RuntimeError(f"LLM endpoint returned HTTP 402{detail}")
                     raise RuntimeError(f"LLM endpoint returned HTTP {resp.status_code}")
 
                 data = resp.json()

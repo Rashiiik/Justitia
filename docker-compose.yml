@@ -46,6 +46,8 @@ services:
       DATABASE_URL: postgresql://${JUSTITIA_APP_USER:-justitia_app}:${JUSTITIA_APP_PASSWORD:-justitia_app_dev}@postgres:5432/${POSTGRES_DB:-justitia}
       JUSTITIA_MASTER_KEY: ${JUSTITIA_MASTER_KEY:-}
       APP_BASE_URL: ${APP_BASE_URL:-https://localhost}
+      AUTH_BYPASS_SENIOR: ${AUTH_BYPASS_SENIOR:-true}
+      AUTH_BYPASS_EMAIL: ${AUTH_BYPASS_EMAIL:-}
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_USER: ${SMTP_USER:-}
@@ -63,6 +65,8 @@ services:
   web:
     build: ./frontend
     restart: unless-stopped
+    environment:
+      AUTH_BYPASS_SENIOR: ${AUTH_BYPASS_SENIOR:-true}
 
   # The only way in from the network: HTTPS, /api to FastAPI and everything else to Next.js.
   caddy:

@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from backend.api import accounts, security
 from backend.api.audit import audit
+from backend.api.config import get_settings
 from backend.api.errors import ApiError
 from backend.api.fields import Code, NewPassword, Password
 from backend.api.routes.auth import TwoFactorProof
@@ -37,6 +38,7 @@ def me(user: CurrentUser = Depends(session_user)) -> dict:
         "name": user.name,
         "role": user.role,
         "must_reenroll_2fa": user.must_reenroll_2fa,
+        "auth_bypass": get_settings().auth_bypass_senior,
     }
 
 

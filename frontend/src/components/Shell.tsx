@@ -57,7 +57,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </nav>
         <div className="who">
           <span>{me.name}<small>{ROLE[me.role]}</small></span>
-          <button className="quiet" onClick={() => void signOut()}>Sign out</button>
+          {!me.auth_bypass && <button className="quiet" onClick={() => void signOut()}>Sign out</button>}
         </div>
       </header>
       <main id="content" className="page">{children}</main>

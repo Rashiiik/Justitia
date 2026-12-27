@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState } from "react";
+import { ArgumentMapGraph } from "@/components/ArgumentMapGraph";
 import { CASE_DATES, caseBody, type CaseDetails, CaseFields } from "@/components/CaseFields";
-import { LoadError, PageTitle } from "@/components/Shell";
+import { LoadError, PageTitle, useMe } from "@/components/Shell";
 import { Alert, ConfirmButton, Empty, Tag, useSubmit } from "@/components/ui";
 import { api, useLoad } from "@/lib/api";
 import { ACCESS, day, ROLE, words } from "@/lib/labels";
@@ -29,12 +31,14 @@ const TONE = { done: "good", failed: "bad", needs_review: "warn" } as const;
 
 export default function CasePage() {
   const { id } = useParams<{ id: string }>();
+  const me = useMe();
   const path = `/cases/${id}`;
   const { data, error, reload } = useLoad<Case>(path);
   const documents = useLoad<CaseDocument[]>(`${path}/documents`);
   const [editing, setEditing] = useState(false);
   const { busy, run, form, onSubmit, fieldError, formError } = useSubmit();
   const owner = data?.access === "owner";
+  const canViewArguments = data?.access === "owner" || data?.access === "edit";
   const manages = owner && data.status === "open";
   const candidates = useLoad<{ id: string; name: string; role: Role }[]>(manages ? `${path}/member-candidates` : null);
 
@@ -57,7 +61,20 @@ export default function CasePage() {
 
   return (
     <>
-      <PageTitle action={<Tag tone={data.status === "open" ? "good" : "plain"}>{words(data.status)}</Tag>}>{data.name}</PageTitle>
+      <PageTitle
+        action={
+          <div className="actions" style={{ marginTop: 0 }}>
+            {canViewArguments && (
+              <Link className="button" href={`/cases/${id}/arguments`}>
+                View argument map
+              </Link>
+            )}
+            <Tag tone={data.status === "open" ? "good" : "plain"}>{words(data.status)}</Tag>
+          </div>
+        }
+      >
+        {data.name}
+      </PageTitle>
       {!editing && <Alert>{formError}</Alert>}
       <LoadError message={error?.message} />
       {data.status === "closed" && <p>This case is closed, so it is read-only until {owner ? "you reopen it" : "its owner reopens it"}.</p>}
@@ -141,6 +158,21 @@ export default function CasePage() {
           </div>
         ) : <Empty>No documents yet.</Empty>)}
       </section>
+
+      {canViewArguments && (
+        <section>
+          <div className="page-title" style={{ marginBottom: "0.75rem" }}>
+            <h2>Argument map</h2>
+            <Link href={`/cases/${id}/arguments`}>Open full screen</Link>
+          </div>
+          <ArgumentMapGraph
+            caseId={id}
+            caseStatus={data.status}
+            canEdit={canViewArguments}
+            canDecide={me.role === "senior"}
+          />
+        </section>
+      )}
     </>
   );
 }

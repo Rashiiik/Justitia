@@ -149,6 +149,7 @@ _COST_QUANT = Decimal("0.000001")
 _DEFAULT_MODEL_RATES_PER_1M: dict[str, tuple[Decimal, Decimal]] = {
     "google/gemini-2.5-flash": (Decimal("0.15"), Decimal("0.60")),
     "google/gemini-2.5-pro": (Decimal("1.25"), Decimal("10.00")),
+    "meta/muse-ember-1.1": (Decimal("0.07"), Decimal("0.35")),
 }
 _FALLBACK_RATES_PER_1M: tuple[Decimal, Decimal] = (Decimal("0.50"), Decimal("1.50"))
 

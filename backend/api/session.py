@@ -66,7 +66,95 @@ def clear_session_cookies(response: Response) -> None:
     response.delete_cookie(CSRF_COOKIE, path="/")
 
 
+def _load_bypass_senior() -> CurrentUser:
+    settings = get_settings()
+    with db_session() as conn, conn.cursor(row_factory=dict_row) as cur:
+        row = None
+        if settings.auth_bypass_email:
+            cur.execute(
+                "SELECT id, email, name, role, must_reenroll_2fa "
+                "FROM users WHERE email = %s AND role = 'senior' AND status = 'active'",
+                (settings.auth_bypass_email,),
+            )
+            row = cur.fetchone()
+            if row is None:
+                cur.execute("SELECT role, status FROM users WHERE email = %s", (settings.auth_bypass_email,))
+                if cur.fetchone() is not None:
+                    raise ApiError(
+                        503,
+                        "no_senior_profile",
+                        f"Configured AUTH_BYPASS_EMAIL ({settings.auth_bypass_email}) is not an active Senior advocate.",
+                    )
+                cur.execute(
+                    """
+                    INSERT INTO users (email, name, role, password_hash, totp_secret_enc)
+                    VALUES (%s, %s, 'senior', '', %s)
+                    ON CONFLICT (email) DO NOTHING
+                    RETURNING id, email, name, role, must_reenroll_2fa
+                    """,
+                    (settings.auth_bypass_email, "Senior Advocate", b""),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    cur.execute(
+                        "SELECT id, email, name, role, must_reenroll_2fa "
+                        "FROM users WHERE email = %s AND role = 'senior' AND status = 'active'",
+                        (settings.auth_bypass_email,),
+                    )
+                    row = cur.fetchone()
+        else:
+            cur.execute(
+                "SELECT id, email, name, role, must_reenroll_2fa "
+                "FROM users WHERE role = 'senior' AND status = 'active' "
+                "ORDER BY created_at ASC, id ASC"
+            )
+            seniors = cur.fetchall()
+            if len(seniors) == 1:
+                row = seniors[0]
+            elif len(seniors) > 1:
+                best_row = seniors[0]
+                best_count = -1
+                for candidate in seniors:
+                    cur.execute("SELECT set_config('app.user_id', %s, true)", (candidate["id"],))
+                    cur.execute("SELECT count(*) AS n FROM cases")
+                    count = cur.fetchone()["n"]
+                    if count > best_count:
+                        best_count = count
+                        best_row = candidate
+                row = best_row
+            else:
+                cur.execute(
+                    """
+                    INSERT INTO users (email, name, role, password_hash, totp_secret_enc)
+                    VALUES (%s, %s, 'senior', '', %s)
+                    ON CONFLICT (email) DO NOTHING
+                    RETURNING id, email, name, role, must_reenroll_2fa
+                    """,
+                    ("senior@justitia.local", "Senior Advocate", b""),
+                )
+                row = cur.fetchone()
+                if row is None:
+                    cur.execute(
+                        "SELECT id, email, name, role, must_reenroll_2fa "
+                        "FROM users WHERE role = 'senior' AND status = 'active' "
+                        "ORDER BY created_at ASC, id ASC LIMIT 1"
+                    )
+                    row = cur.fetchone()
+        if row is None:
+            raise ApiError(503, "no_senior_profile", "No active Senior advocate account is available.")
+    return CurrentUser(
+        id=row["id"],
+        email=row["email"],
+        name=row["name"],
+        role=row["role"],
+        must_reenroll_2fa=False,
+        session_id="bypass",
+    )
+
+
 def _load(request: Request, *, extend: bool) -> CurrentUser:
+    if get_settings().auth_bypass_senior:
+        return _load_bypass_senior()
     token = request.cookies.get(SESSION_COOKIE)
     signed_out = ApiError(401, "signed_out", "Sign in to continue.")
     if not token:

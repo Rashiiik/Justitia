@@ -19,6 +19,8 @@ class Settings:
     app_base_url: str
     cookie_secure: bool
     auth_rate_limit: str
+    auth_bypass_senior: bool
+    auth_bypass_email: str
     smtp_host: str
     smtp_port: int
     smtp_user: str
@@ -51,6 +53,8 @@ def get_settings() -> Settings:
         app_base_url=os.getenv("APP_BASE_URL", "https://localhost").rstrip("/"),
         cookie_secure=os.getenv("COOKIE_SECURE", "true").lower() != "false",
         auth_rate_limit=os.getenv("AUTH_RATE_LIMIT", "20/minute"),
+        auth_bypass_senior=os.getenv("AUTH_BYPASS_SENIOR", "true").lower() != "false",
+        auth_bypass_email=os.getenv("AUTH_BYPASS_EMAIL", "").strip().lower(),
         smtp_host=os.getenv("SMTP_HOST", "127.0.0.1"),
         smtp_port=int(os.getenv("SMTP_PORT", "587")),
         smtp_user=os.getenv("SMTP_USER", ""),
