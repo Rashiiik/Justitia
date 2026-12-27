@@ -4,7 +4,7 @@ Requires `LLM_API_KEY` (OpenRouter ZDR) or a local OpenAI-compatible `LLM_BASE_U
 Emits metadata-only summary counts (zero case text, NFR-05).
 
 Usage:
-    python -m backend.cases.run_demo_extraction --case-id demo_m32_major_sinha
+    python -m backend.cases.run_demo_extraction --case-id demo_m32_major_sinha --user-id USER_ID
 """
 
 from __future__ import annotations

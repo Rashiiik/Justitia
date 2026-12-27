@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import os
 import re
 from urllib.parse import urlsplit, urlunsplit
@@ -12,7 +11,6 @@ import pytest
 from psycopg import sql
 from psycopg.rows import dict_row
 
-os.environ.setdefault("JUSTITIA_MASTER_KEY", base64.b64encode(b"k" * 32).decode())
 os.environ["AUTH_BYPASS_SENIOR"] = "false"
 
 from backend.api.config import get_settings  # noqa: E402
