@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from backend.api.audit import audit
 from backend.api.errors import ApiError, not_found
+from backend.api.jobs import dispatch_research_execute, dispatch_research_resume
 from backend.api.session import CurrentUser, current_user, polling_user
 from backend.cases.errors import CaseClosedError, CaseNotFoundError
 from backend.db.connection import db_session
@@ -358,8 +359,9 @@ def start_research(
         target_type="research_task",
         target_id=task.task_id,
     )
-    background_tasks.add_task(
-        runner.execute_task,
+    dispatch_research_execute(
+        background_tasks,
+        runner,
         case_id=case_id,
         task_id=task.task_id,
         user_id=user.id,
@@ -461,8 +463,9 @@ def resume_research_task(
         target_type="research_task",
         target_id=task_id,
     )
-    background_tasks.add_task(
-        runner.resume_task,
+    dispatch_research_resume(
+        background_tasks,
+        runner,
         case_id=case_id,
         task_id=task_id,
         user_id=user.id,

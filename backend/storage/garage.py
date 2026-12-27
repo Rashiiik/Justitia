@@ -24,12 +24,12 @@ def _required(name: str) -> str:
 
 
 @lru_cache
-def _client(endpoint: str, access_key: str, secret_key: str):
+def _client(endpoint: str, access_key: str, secret_key: str, region: str = "garage"):
     """Shared by every request: a client is slow to make, and safe to use from many threads."""
     return boto3.client(
         "s3",
         endpoint_url=endpoint,
-        region_name="garage",
+        region_name=region,
         aws_access_key_id=access_key,
         aws_secret_access_key=secret_key,
         config=Config(
@@ -60,10 +60,12 @@ class GarageFileStorage:
 
     def __init__(self) -> None:
         self.bucket = os.getenv("GARAGE_BUCKET", "").strip() or "justitia-cases"
+        self.region = os.getenv("GARAGE_REGION", "").strip() or "garage"
         self._s3 = _client(
             os.getenv("GARAGE_ENDPOINT", "").strip() or "http://127.0.0.1:3900",
             _required("GARAGE_ACCESS_KEY"),
             _required("GARAGE_SECRET_KEY"),
+            self.region,
         )
 
     def put(self, key: str, data: bytes, *, content_type: str | None = None) -> str:

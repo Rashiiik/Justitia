@@ -13,7 +13,12 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from backend.cases.errors import DocumentNotFoundError, DocumentStateError, DocumentValidationError
-from backend.cases.ocr import OCRBackend, OCRPageResult, PaddleOCRVLBackend
+from backend.cases.ocr import (
+    OCRBackend,
+    OCRPageResult,
+    get_ocr_backend,
+    run_ocr_pages,
+)
 from backend.cases.repository import CaseRepository
 from backend.cases.schemas import CaseDocumentPageRecord, PageLanguage, PreExtractedPage
 from backend.db.connection import db_session
@@ -197,17 +202,32 @@ def extract_document_pages(
     pre_map: dict[int, PreExtractedPage] = {
         p.page_number: p for p in (pre_extracted_pages or ())
     }
-    owned_backend: PaddleOCRVLBackend | None = None
+    owned_backend: OCRBackend | None = None
     active_backend = ocr_backend
 
     def _get_ocr() -> OCRBackend:
         nonlocal active_backend, owned_backend
         if active_backend is None:
-            owned_backend = PaddleOCRVLBackend()
+            owned_backend = get_ocr_backend()
             active_backend = owned_backend
         return active_backend
 
-    page_rows: list[dict[str, Any]] = []
+    def _build_ocr_row(page_number: int, image_key: str, result: OCRPageResult) -> dict[str, Any]:
+        needs_review = bool(result.is_handwritten) or (float(result.confidence) < threshold)
+        return {
+            "page_number": page_number,
+            "source_mode": "ocr",
+            "raw_text": result.text,
+            "ocr_confidence": float(result.confidence),
+            "is_handwritten": bool(result.is_handwritten),
+            "needs_review": needs_review,
+            "language": result.language,
+            "word_boxes": [b.model_dump() for b in result.word_boxes],
+            "page_image_key": image_key,
+        }
+
+    page_rows_by_num: dict[int, dict[str, Any]] = {}
+    pending_ocr: list[tuple[int, Image.Image, str]] = []
     if doc.mime_type == "application/pdf":
         pdf = pymupdf.open(stream=raw_bytes, filetype="pdf")
         try:
@@ -225,74 +245,62 @@ def extract_document_pages(
                     and _non_ws_len(pre.text) >= min_chars
                     and not is_bijoy_ansi(pre.text)
                 ):
-                    page_rows.append(
-                        {
-                            "page_number": page_num,
-                            "source_mode": "text_layer",
-                            "raw_text": pre.text,
-                            "ocr_confidence": None,
-                            "is_handwritten": False,
-                            "needs_review": False,
-                            "language": _normalize_language(pre.text),
-                            "word_boxes": [w.model_dump() for w in pre.word_boxes],
-                            "page_image_key": None,
-                        }
-                    )
+                    page_rows_by_num[page_num] = {
+                        "page_number": page_num,
+                        "source_mode": "text_layer",
+                        "raw_text": pre.text,
+                        "ocr_confidence": None,
+                        "is_handwritten": False,
+                        "needs_review": False,
+                        "language": _normalize_language(pre.text),
+                        "word_boxes": [w.model_dump() for w in pre.word_boxes],
+                        "page_image_key": None,
+                    }
                     continue
 
                 # 2. Server-side text-layer extraction via PyMuPDF (if not forced to OCR).
                 if pre is None or not pre.needs_ocr:
                     extracted = pdf_page.get_text("text") or ""
                     if _non_ws_len(extracted) >= min_chars and not is_bijoy_ansi(extracted):
-                        page_rows.append(
-                            {
-                                "page_number": page_num,
-                                "source_mode": "text_layer",
-                                "raw_text": extracted.replace("\x00", ""),
-                                "ocr_confidence": None,
-                                "is_handwritten": False,
-                                "needs_review": False,
-                                "language": _normalize_language(extracted),
-                                "word_boxes": _extract_pymupdf_word_boxes(pdf_page),
-                                "page_image_key": None,
-                            }
-                        )
+                        page_rows_by_num[page_num] = {
+                            "page_number": page_num,
+                            "source_mode": "text_layer",
+                            "raw_text": extracted.replace("\x00", ""),
+                            "ocr_confidence": None,
+                            "is_handwritten": False,
+                            "needs_review": False,
+                            "language": _normalize_language(extracted),
+                            "word_boxes": _extract_pymupdf_word_boxes(pdf_page),
+                            "page_image_key": None,
+                        }
                         continue
 
-                # 3. Scanned, sparse, Bijoy-encoded, or needs_ocr page -> route to OCR (FR-26).
+                # 3. Scanned, sparse, Bijoy-encoded, or needs_ocr page -> queue for batched OCR (FR-26).
                 img, png_bytes = _render_pdf_page_to_image(pdf_page, dpi=dpi)
-                page_rows.append(
-                    _run_ocr_and_store_page_image(
-                        repo=repo,
-                        case_id=case_id,
-                        doc_id=doc_id,
-                        page_number=page_num,
-                        image=img,
-                        png_bytes=png_bytes,
-                        ocr_backend=_get_ocr(),
-                        threshold=threshold,
-                        user_id=scoped_uid,
-                    )
-                )
+                image_key = make_page_image_key(case_id, doc_id, page_num)
+                repo.files(scoped_uid).put(image_key, png_bytes, content_type="image/png")
+                pending_ocr.append((page_num, img, image_key))
         finally:
             pdf.close()
+
+        if pending_ocr:
+            ocr_results = run_ocr_pages(
+                _get_ocr(),
+                [img for _, img, _ in pending_ocr],
+                page_numbers=[pnum for pnum, _, _ in pending_ocr],
+            )
+            for (pnum, _, image_key), result in zip(pending_ocr, ocr_results):
+                page_rows_by_num[pnum] = _build_ocr_row(pnum, image_key, result)
+
+        page_rows = [page_rows_by_num[n] for n in sorted(page_rows_by_num)]
     else:
         # Standalone JPEG/PNG upload -> single-page OCR (FR-23, FR-26).
         img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
         png_bytes = _image_to_png_bytes(img)
-        page_rows.append(
-            _run_ocr_and_store_page_image(
-                repo=repo,
-                case_id=case_id,
-                doc_id=doc_id,
-                page_number=1,
-                image=img,
-                png_bytes=png_bytes,
-                ocr_backend=_get_ocr(),
-                threshold=threshold,
-                user_id=scoped_uid,
-            )
-        )
+        image_key = make_page_image_key(case_id, doc_id, 1)
+        repo.files(scoped_uid).put(image_key, png_bytes, content_type="image/png")
+        result = run_ocr_pages(_get_ocr(), [img], page_numbers=[1])[0]
+        page_rows = [_build_ocr_row(1, image_key, result)]
 
     return _persist_pages(case_id, doc_id, page_rows, claim_id=claim_id, user_id=scoped_uid)
 

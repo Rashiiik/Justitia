@@ -333,9 +333,9 @@ def index_case_document(
     if chunks:
         active_embedder = embedder
         if active_embedder is None:
-            from backend.rag.embedding.bge_m3 import BGEM3Embedder
+            from backend.rag.embedding.client import get_embedder
 
-            active_embedder = BGEM3Embedder()
+            active_embedder = get_embedder()
         embeddings = active_embedder.encode([c.embed_text for c in chunks])
 
     # Aggregate document-level language & statute refs.

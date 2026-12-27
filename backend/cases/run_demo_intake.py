@@ -25,7 +25,7 @@ from backend.cases import (
     CaseCreate,
     CaseDocumentProcessor,
     CaseRepository,
-    PaddleOCRVLBackend,
+    get_ocr_backend,
     list_document_pages,
 )
 from backend.db.connection import close_pool
@@ -101,7 +101,7 @@ def main() -> None:
         )
 
         # Stage 1: OCR + text-layer extraction (only PaddleOCR-VL on GPU).
-        ocr_backend = PaddleOCRVLBackend()
+        ocr_backend = get_ocr_backend()
         ocr_proc = CaseDocumentProcessor(repo, ocr_backend=ocr_backend, embedder=_DeferredEmbedder())
 
         registered: list[tuple[str, str, bool]] = []

@@ -63,12 +63,15 @@ from backend.cases.intake import (
     save_page_correction,
 )
 from backend.cases.ocr import (
+    ModalOCRBackend,
     OCRBackend,
     OCRPageResult,
     OCRWordBox,
     PaddleOCRVLBackend,
     detect_handwriting_heuristic,
+    get_ocr_backend,
     parse_spotting_output,
+    run_ocr_pages,
 )
 from backend.cases.procedural_flags import ProceduralFlagDetector, ProceduralFlagResult
 from backend.cases.repository import CaseRepository
@@ -149,6 +152,7 @@ __all__ = [
     "GapDetector",
     "GraphClaimInput",
     "IngestionWorker",
+    "ModalOCRBackend",
     "OCRBackend",
     "OCRPageResult",
     "OCRWordBox",
@@ -176,6 +180,7 @@ __all__ = [
     "extract_document_pages",
     "get_case_graph",
     "get_max_upload_bytes",
+    "get_ocr_backend",
     "index_case_document",
     "list_case_extractions",
     "list_document_pages",
@@ -185,6 +190,7 @@ __all__ = [
     "render_extraction_prompt",
     "resolve_events",
     "resolve_persons",
+    "run_ocr_pages",
     "sanitize_event_date",
     "save_page_correction",
     "validate_upload_file",

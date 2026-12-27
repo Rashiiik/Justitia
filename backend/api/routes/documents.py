@@ -15,6 +15,7 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 
 from backend.api.audit import audit
 from backend.api.errors import ApiError, not_found
+from backend.api.jobs import dispatch_document_ingestion
 from backend.api.routes.cases import open_case, refuse_closed
 from backend.api.session import CurrentUser, current_user
 from backend.cases import CaseRepository, PreExtractedPage, get_max_upload_bytes, save_page_correction
@@ -156,6 +157,7 @@ async def upload_document(request: Request, case_id: str, user: Member) -> dict:
             browser_pages=pages,
         )
         _record(request, user, "document.upload", case_id, document.doc_id)
+        dispatch_document_ingestion()
         return {"doc_id": document.doc_id}
 
     return await run_in_threadpool(store)
@@ -216,6 +218,7 @@ def change_document(request: Request, case_id: str, doc_id: str, body: DocumentC
     if body.doc_type is not None:
         repo.set_document_type(case_id, doc_id, body.doc_type)
         _record(request, user, "document.change_type", case_id, doc_id)
+        dispatch_document_ingestion()
 
 
 @router.post("/{doc_id}/retry", status_code=204)
@@ -224,6 +227,7 @@ def retry_document(request: Request, case_id: str, doc_id: str, user: Member) ->
         _document(cur, case_id, doc_id)
     CaseRepository(user_id=user.id).retry_document(case_id, doc_id)
     _record(request, user, "document.retry", case_id, doc_id)
+    dispatch_document_ingestion()
 
 
 @router.delete("/{doc_id}", status_code=204)
@@ -301,3 +305,4 @@ def correct_page(
         CaseRepository(user_id=user.id), case_id, doc_id, page_number, body.text, corrected_by=user.id
     )
     _record(request, user, "document.correct_page", case_id, doc_id)
+    dispatch_document_ingestion()

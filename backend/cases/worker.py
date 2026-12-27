@@ -22,7 +22,7 @@ from backend.cases.intake import (
     extract_document_pages,
     list_document_pages,
 )
-from backend.cases.ocr import OCRBackend, PaddleOCRVLBackend
+from backend.cases.ocr import OCRBackend, get_ocr_backend
 from backend.cases.repository import CaseRepository
 from backend.cases.schemas import CaseDocumentPageRecord, CaseDocumentRecord
 from backend.db.connection import db_session
@@ -184,17 +184,23 @@ class CaseDocumentProcessor:
 
 
 class _LazyEmbedder:
-    """Loads BGE-M3 once, when the first document needs it."""
+    """Loads the configured embedder once, when the first document needs it."""
 
     def __init__(self) -> None:
         self._model: Any | None = None
 
-    def encode(self, texts: Sequence[str]) -> Any:
+    def _get(self) -> Any:
         if self._model is None:
-            from backend.rag.embedding.bge_m3 import BGEM3Embedder
+            from backend.rag.embedding.client import get_embedder
 
-            self._model = BGEM3Embedder()
-        return self._model.encode(texts)
+            self._model = get_embedder()
+        return self._model
+
+    def encode(self, texts: Sequence[str], **kwargs: Any) -> Any:
+        return self._get().encode(texts, **kwargs)
+
+    def encode_query(self, text: str) -> Any:
+        return self._get().encode_query(text)
 
 
 class _Claim(NamedTuple):
@@ -221,7 +227,7 @@ class IngestionWorker:
         embedder: Any | None = None,
     ) -> None:
         self._storage = storage or get_file_storage()
-        self._ocr = ocr_backend or PaddleOCRVLBackend()  # loads its model on first use
+        self._ocr = ocr_backend or get_ocr_backend()  # loads local model on first use, or calls Modal
         self._embedder = embedder or _LazyEmbedder()
 
     def run_once(self) -> bool:

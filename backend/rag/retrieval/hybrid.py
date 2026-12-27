@@ -270,9 +270,9 @@ class HybridRetriever:
 
     def _get_embedder(self) -> Any:
         if self._embedder is None:
-            from backend.rag.embedding.bge_m3 import BGEM3Embedder
+            from backend.rag.embedding.client import get_embedder
 
-            self._embedder = BGEM3Embedder()
+            self._embedder = get_embedder()
         return self._embedder
 
     def _encode_query(self, text: str) -> np.ndarray:
